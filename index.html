@@ -1,0 +1,1435 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REVA University - Realistic VR Campus</title>
+
+<script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+
+<style>
+body { margin:0; font-family:Arial,sans-serif; }
+
+#header {
+ position:fixed; top:10px; left:50%;
+ transform:translateX(-50%);
+ background:rgba(15,35,55,.94);
+ color:white; padding:12px 28px;
+ border-radius:10px; z-index:10;
+ text-align:center; pointer-events:none;
+}
+
+#header h2 { margin:0 0 4px; }
+
+#menu {
+ position:fixed; top:95px; left:12px;
+ width:210px; padding:12px;
+ background:rgba(15,30,45,.94);
+ color:white; border-radius:10px; z-index:10;
+}
+
+#menu button {
+ width:100%; padding:10px; margin:4px 0;
+ background:#25668e; color:white;
+ border:0; border-radius:5px; cursor:pointer;
+ text-align:left;
+}
+
+#menu button:hover { background:#174969; }
+
+#exit {
+ position:fixed; top:95px; right:15px;
+ padding:12px 20px; display:none;
+ background:#b52d2d; color:white;
+ border:0; border-radius:6px; z-index:15;
+ cursor:pointer;
+}
+
+#help {
+ position:fixed; bottom:12px; left:12px;
+ background:rgba(0,0,0,.75);
+ color:white; padding:12px;
+ border-radius:8px; z-index:10;
+ font-size:12px; pointer-events:none;
+}
+
+#location {
+ position:fixed; bottom:12px; right:12px;
+ background:rgba(0,0,0,.75);
+ color:white; padding:12px;
+ border-radius:8px; z-index:10;
+}
+</style>
+</head>
+
+<body>
+
+<div id="header">
+ <h2>REVA UNIVERSITY</h2>
+ <small>REALISTIC 3D VIRTUAL CAMPUS TOUR</small>
+</div>
+
+<div id="menu">
+ <b>EXPLORE BUILDINGS</b>
+ <button onclick="enterBuilding('academic')">01. Academic Block</button>
+ <button onclick="enterBuilding('cse')">02. Computer Science Block</button>
+ <button onclick="enterBuilding('library')">03. Central Library</button>
+ <button onclick="enterBuilding('auditorium')">04. Auditorium</button>
+ <button onclick="enterBuilding('admin')">05. Administration</button>
+ <button onclick="enterBuilding('cafeteria')">06. Cafeteria</button>
+ <button onclick="enterBuilding('research')">07. Research Centre</button>
+</div>
+
+<button id="exit" onclick="exitBuilding()">← EXIT TO CAMPUS</button>
+
+<div id="help">
+ <b>NAVIGATION</b><br>
+ W / ↑ : Forward<br>
+ S / ↓ : Backward<br>
+ A / ← : Left<br>
+ D / → : Right<br>
+ Mouse : Look around
+</div>
+
+<div id="location">Location: University Campus</div>
+
+<a-scene
+ background="color:#9cc9e5"
+ renderer="antialias:true; colorManagement:true"
+ shadow="type:pcf"
+ fog="type:linear; color:#a9c9db; near:100; far:180">
+
+ <a-light type="ambient" color="#ffffff" intensity="0.75"></a-light>
+
+ <a-light type="directional"
+  position="-15 25 15"
+  intensity="1.4"
+  castShadow="true">
+ </a-light>
+
+ <a-light type="hemisphere"
+  color="#ffffff" groundColor="#657b55"
+  intensity="0.35">
+ </a-light>
+
+ <a-sphere position="0 35 -60" radius="5"
+  material="color:#ffe49b; emissive:#ffe49b; emissiveIntensity:.5">
+ </a-sphere>
+
+ <!-- CAMPUS GROUND -->
+
+ <a-plane rotation="-90 0 0"
+  width="180" height="180"
+  color="#648c55">
+ </a-plane>
+
+ <!-- CAMPUS ROAD -->
+
+ <a-box position="0 .05 0"
+  width="12" height=".1" depth="110"
+  color="#353a3e">
+ </a-box>
+
+ <a-box position="0 .12 0"
+  width=".16" height=".02" depth="100"
+  color="#ffffff">
+ </a-box>
+
+ <!-- ENTRANCE -->
+
+ <a-box position="-7 3 12"
+  width="1" height="6" depth="1"
+  color="#e2e2e2">
+ </a-box>
+
+ <a-box position="7 3 12"
+  width="1" height="6" depth="1"
+  color="#e2e2e2">
+ </a-box>
+
+ <a-box position="0 6 12"
+  width="15" height="1" depth="1"
+  color="#173e61">
+ </a-box>
+
+ <a-text value="REVA UNIVERSITY"
+  position="0 6.2 12.6"
+  align="center" color="white" width="13">
+ </a-text>
+
+ <a-entity id="campus"></a-entity>
+ <a-entity id="interiors"></a-entity>
+
+ <!-- PLAYER -->
+
+ <a-entity id="player" position="0 1.6 25">
+  <a-camera
+   wasd-controls="acceleration:30"
+   look-controls="pointerLockEnabled:false">
+  </a-camera>
+ </a-entity>
+
+</a-scene>
+
+<script>
+
+// ==========================================
+// 1. BASIC 3D CONSTRUCTION FUNCTIONS
+// ==========================================
+
+const scene = document.querySelector("a-scene");
+const campus = document.querySelector("#campus");
+const interiors = document.querySelector("#interiors");
+const player = document.querySelector("#player");
+
+const buildings = {};
+let currentBuilding = null;
+
+function box(parent,x,y,z,w,h,d,color,extra="") {
+
+ const e=document.createElement("a-box");
+
+ e.setAttribute("position",`${x} ${y} ${z}`);
+ e.setAttribute("width",w);
+ e.setAttribute("height",h);
+ e.setAttribute("depth",d);
+
+ e.setAttribute("material",
+  `color:${color}; roughness:.75; ${extra}`);
+
+ e.setAttribute("shadow","cast:true; receive:true");
+
+ parent.appendChild(e);
+ return e;
+ 
+}
+// ==========================================
+// CREATE 3D CAMPUS PEOPLE
+// ==========================================
+
+function addPerson(parent, x, z, shirtColor, pantsColor, skinColor, hairColor, rotation = 0) {
+
+    const person = document.createElement("a-entity");
+
+    person.setAttribute("position", `${x} 0 ${z}`);
+    person.setAttribute("rotation", `0 ${rotation} 0`);
+
+    // Legs
+    box(person, -0.14, 0.48, 0, 0.20, 0.95, 0.22, pantsColor);
+    box(person, 0.14, 0.48, 0, 0.20, 0.95, 0.22, pantsColor);
+
+    // Shoes
+    box(person, -0.14, 0.06, 0.06, 0.24, 0.12, 0.36, "#242424");
+    box(person, 0.14, 0.06, 0.06, 0.24, 0.12, 0.36, "#242424");
+
+    // Body
+    box(person, 0, 1.25, 0, 0.65, 0.85, 0.34, shirtColor);
+
+    // Neck
+    cylinder(person, 0, 1.78, 0, 0.12, 0.18, skinColor);
+
+    // Head
+    sphere(person, 0, 2.02, 0, 0.28, skinColor);
+
+    // Hair
+    sphere(person, 0, 2.19, -0.015, 0.285, hairColor)
+        .setAttribute("scale", "1 0.48 1");
+
+    // Arms
+    box(person, -0.42, 1.27, 0, 0.18, 0.72, 0.20, skinColor);
+    box(person, 0.42, 1.27, 0, 0.18, 0.72, 0.20, skinColor);
+
+    parent.appendChild(person);
+
+    return person;
+}
+
+
+function cylinder(parent,x,y,z,r,h,color,rotation="0 0 0") {
+
+ const e=document.createElement("a-cylinder");
+
+ e.setAttribute("position",`${x} ${y} ${z}`);
+ e.setAttribute("radius",r);
+ e.setAttribute("height",h);
+ e.setAttribute("rotation",rotation);
+ e.setAttribute("color",color);
+
+ parent.appendChild(e);
+ return e;
+}
+
+function sphere(parent,x,y,z,r,color) {
+
+ const e=document.createElement("a-sphere");
+
+ e.setAttribute("position",`${x} ${y} ${z}`);
+ e.setAttribute("radius",r);
+ e.setAttribute("color",color);
+
+ parent.appendChild(e);
+ return e;
+}
+
+function label(parent,value,x,y,z,width,color="#ffffff") {
+
+ const e=document.createElement("a-text");
+
+ e.setAttribute("value",value);
+ e.setAttribute("position",`${x} ${y} ${z}`);
+ e.setAttribute("align","center");
+ e.setAttribute("anchor","center");
+ e.setAttribute("width",width);
+ e.setAttribute("color",color);
+
+ parent.appendChild(e);
+ return e;
+}
+
+// ==========================================
+// 2. REALISTIC ROOM STRUCTURE
+// ==========================================
+
+function createRoom(name,x,z) {
+
+ const room=document.createElement("a-entity");
+
+ room.setAttribute("position",`${x} 0 ${z}`);
+ room.setAttribute("visible","false");
+
+ // Floor
+
+ box(room,0,-.12,0,20,.24,16,"#b6a58e");
+
+ // Wall surfaces
+
+ box(room,-10,3.5,0,.25,7,16,"#eee9df");
+ box(room,10,3.5,0,.25,7,16,"#eee9df");
+ box(room,0,3.5,-8,20,7,.25,"#eee9df");
+
+ // Front wall with central doorway
+
+ box(room,-7,3.5,8,6,7,.25,"#eee9df");
+ box(room,7,3.5,8,6,7,.25,"#eee9df");
+ box(room,0,6.5,8,8,1,.25,"#eee9df");
+
+ // Ceiling
+
+ box(room,0,7.1,0,20,.2,16,"#e5e3dc");
+
+ // Skirting
+
+ box(room,0,.12,-7.8,19.8,.24,.12,"#8c8175");
+ box(room,-9.85,.12,0,.12,.24,15.8,"#8c8175");
+ box(room,9.85,.12,0,.12,.24,15.8,"#8c8175");
+
+ // Windows on both sides
+
+ for(let zPos of [-4,0,4]) {
+
+  box(room,-9.82,3,zPos, .1,2.4,2.5,
+   "#82bdd4","metalness:.4; roughness:.2");
+
+  box(room,9.82,3,zPos,.1,2.4,2.5,
+   "#82bdd4","metalness:.4; roughness:.2");
+ }
+
+ // Ceiling lights
+
+ for(let xPos of [-5,0,5]) {
+
+  box(room,xPos,6.94,0,2,.08,.65,"#fff2c5",
+   "emissive:#fff2c5; emissiveIntensity:.5");
+
+  const light=document.createElement("a-entity");
+
+  light.setAttribute("light",
+   "type:point; color:#fff4d6; intensity:.55; distance:13");
+
+  light.setAttribute("position",`${xPos} 6.5 0`);
+
+  room.appendChild(light);
+ }
+
+ // Interior title sign
+
+ box(room,0,6.1,-7.72,9,1.1,.12,"#173e61");
+
+ label(room,name.toUpperCase(),0,6.1,-7.62,8);
+
+ // Door frame
+
+ box(room,-2.1,1.5,7.95,.15,3,.25,"#76553a");
+ box(room,2.1,1.5,7.95,.15,3,.25,"#76553a");
+
+ return room;
+}
+
+// ==========================================
+// 3. STUDENT DESK AND CHAIR
+// ==========================================
+
+function studentDesk(parent,x,z) {
+
+ // Wooden desk top
+
+ box(parent,x,1,z,2,.16,.85,"#a87545");
+
+ // Metal desk legs
+
+ for(let dx of [-.85,.85]) {
+  for(let dz of [-.3,.3]) {
+   cylinder(parent,x+dx,.5,z+dz,.045,1,"#454b50");
+  }
+ }
+
+ // Front modesty panel
+
+ box(parent,x,.72,z-.36,1.7,.45,.08,"#98663e");
+}
+
+function studentChair(parent,x,z) {
+
+ // Seat
+
+ box(parent,x,.55,z,.85,.16,.8,"#315c7c");
+
+ // Backrest
+
+ box(parent,x,.98,z-.35,.85,.85,.13,"#315c7c");
+
+ // Metal legs
+
+ for(let dx of [-.32,.32]) {
+  for(let dz of [-.28,.28]) {
+   cylinder(parent,x+dx,.27,z+dz,.035,.55,"#44484b");
+  }
+ }
+}
+
+// ==========================================
+// 4. TEACHER TABLE AND WHITEBOARD
+// ==========================================
+
+function teacherDesk(parent,x,z) {
+
+ box(parent,x,1,z,3,.18,1.2,"#71482d");
+
+ for(let dx of [-1.25,1.25]) {
+  cylinder(parent,x+dx,.5,z,.07,1,"#454545");
+ }
+
+ // Drawers
+
+ box(parent,x-1, .65,z-.35,.65,.55,.65,"#845938");
+
+ // Teacher chair
+
+ officeChair(parent,x,z+1.3);
+}
+
+function whiteboard(parent) {
+
+ box(parent,0,3.6,-7.68,8,2.3,.15,"#f5f5f1");
+
+ box(parent,0,2.4,-7.55,8,.12,.3,"#55585b");
+
+ box(parent,0,4.8,-7.55,8,.12,.3,"#55585b");
+
+ label(parent,"SUBJECT / LESSON",0,3.7,-7.55,6,"#252525");
+}
+
+// ==========================================
+// 5. OFFICE FURNITURE
+// ==========================================
+
+function officeChair(parent,x,z) {
+
+ // Cushioned seat
+
+ box(parent,x,.65,z,.9,.22,.9,"#343e4a");
+
+ // Backrest
+
+ box(parent,x,1.35,z-.36,.9,1,.18,"#293744");
+
+ // Central support
+
+ cylinder(parent,x,.3,z,.09,.55,"#55585c");
+
+ // Base
+
+ for(let i=0;i<5;i++) {
+
+  const angle=i*Math.PI*2/5;
+
+  const dx=Math.cos(angle)*.45;
+  const dz=Math.sin(angle)*.45;
+
+  box(parent,x+dx,.08,z+dz,.48,.1,.12,"#45494c");
+  sphere(parent,x+dx,.06,z+dz,.1,"#292929");
+ }
+}
+
+function officeTable(parent,x,z) {
+
+ box(parent,x,1,z,2.6,.17,1.25,"#8a603b");
+
+ for(let dx of [-1.1,1.1]) {
+  for(let dz of [-.45,.45]) {
+   cylinder(parent,x+dx,.5,z+dz,.055,1,"#55585b");
+  }
+ }
+
+ // Drawer unit
+
+ box(parent,x-.9,.62,z-.35,.6,.6,.65,"#704b32");
+
+ // Monitor
+
+ monitor(parent,x,z-.25);
+
+ // Keyboard
+
+ keyboard(parent,x,z+.4);
+}
+
+// ==========================================
+// 6. COMPUTER EQUIPMENT
+// ==========================================
+
+function monitor(parent,x,z) {
+
+ // Monitor frame
+
+ box(parent,x,2,z-.15,1.25,.9,.12,"#22282e");
+
+ // Screen
+
+ box(parent,x,2,z-.075,1.1,.73,.025,"#3988ae",
+  "metalness:.2; roughness:.2");
+
+ // Stand
+
+ box(parent,x,1.48,z-.15,.12,.25,.12,"#777777");
+
+ box(parent,x,1.34,z-.15,.55,.08,.35,"#4a4a4a");
+}
+
+function keyboard(parent,x,z) {
+
+ box(parent,x,1.16,z,.95,.07,.32,"#25282a");
+
+ for(let row=0;row<3;row++) {
+
+  for(let col=0;col<7;col++) {
+
+   box(parent,
+    x-.38+col*.12,
+    1.205,
+    z-.1+row*.09,
+    .08,.025,.055,
+    "#b8b8b8");
+  }
+ }
+}
+
+function cpu(parent,x,z) {
+
+ box(parent,x,.8,z,.55,1.45,.6,"#343c45");
+
+ box(parent,x,.8,z+.31,.36,1.15,.025,"#20272d");
+
+ sphere(parent,x,.48,z+.34,.045,"#55d0ff");
+
+ // Drive slots
+
+ for(let y of [1,1.15]) {
+  box(parent,x,y,z+.34,.22,.035,.025,"#a9b1b5");
+ }
+}
+
+// ==========================================
+// 7. BOOKSHELVES AND BOOKS
+// ==========================================
+
+
+function bookshelf(parent,x,z) {
+
+    const colors = [
+        "#a64036", "#345b8b", "#47804b",
+        "#d4a044", "#76508c", "#a66b36",
+        "#387c83", "#bd596b"
+    ];
+
+    // Open wooden shelf: side panels
+    box(parent,x-.92,2,z,.16,3.8,.65,"#795334");
+    box(parent,x+.92,2,z,.16,3.8,.65,"#795334");
+
+    // Back panel
+    box(parent,x,2,z-.29,1.75,3.8,.07,"#6c452d");
+
+    // Top and bottom
+    box(parent,x,3.9,z,2,.16,.65,"#795334");
+    box(parent,x,.1,z,2,.16,.65,"#795334");
+
+    // Four shelves with books
+    for(let shelf=0;shelf<4;shelf++) {
+
+        const y=.45+shelf*.88;
+
+        // Wooden shelf board
+        box(parent,x,y,z,1.8,.12,.6,"#b68a5b");
+
+        // Books
+        for(let i=0;i<8;i++) {
+
+            const height=.48+(i%3)*.08;
+            const bookX=x-.77+i*.22;
+
+            box(
+                parent,
+                bookX,
+                y+.06+height/2,
+                z+.20,
+                .17,
+                height,
+                .15,
+                colors[(i+shelf)%colors.length]
+            );
+
+            // Book spine decoration
+            box(
+                parent,
+                bookX,
+                y+.06+height*.65,
+                z+.285,
+                .035,
+                .035,
+                .015,
+                "#f1dba9"
+            );
+        }
+    }
+}
+
+// ==========================================
+// 8. CAFETERIA FURNITURE
+// ==========================================
+
+function diningTable(parent,x,z) {
+
+ // Tabletop
+
+ box(parent,x,1,z,2.5,.16,1.4,"#a5794d");
+
+ // Legs
+
+ for(let dx of [-1,1]) {
+  for(let dz of [-.5,.5]) {
+   cylinder(parent,x+dx,.5,z+dz,.055,1,"#4a4a4a");
+  }
+ }
+
+ // Four dining chairs
+
+ studentChair(parent,x-1.5,z);
+ studentChair(parent,x+1.5,z);
+
+ studentChair(parent,x,z+1.1);
+ studentChair(parent,x,z-1.1);
+}
+
+function servingCounter(parent,x,z) {
+
+ box(parent,x,1.2,z,9,2.2,1.4,"#8b603f");
+
+ box(parent,x,2.35,z,9,.12,1.5,"#d4d1c8");
+
+ // Glass display
+
+ box(parent,x,2.9,z-.3,7,1,.7,
+  "#a6d8e5","opacity:.3; transparent:true");
+
+ // Display trays
+
+ for(let i=0;i<3;i++) {
+  cylinder(parent,x-2+i*2,2.65,z,.25,.08,"#d2a95d");
+ }
+}
+
+function refrigerator(parent,x,z) {
+
+ box(parent,x,2,z,1.8,4,1.3,"#d9e0e3");
+
+ box(parent,x,2,z+.68,.08,3.6,.04,"#929da3");
+
+ box(parent,x-.3,2,z+.75,.06,.8,.05,"#4e5960");
+}
+
+// ==========================================
+// 9. AUDITORIUM FURNITURE
+// ==========================================
+
+function auditoriumSeat(parent,x,z) {
+
+ // Cushioned seat
+
+ box(parent,x,.75,z,.95,.2,.9,"#8c292d");
+
+ // Back
+
+ box(parent,x,1.3,z-.38,.95,1,.17,"#982d32");
+
+ // Armrests
+
+ box(parent,x-.55,1,z,.12,.55,.8,"#484848");
+ box(parent,x+.55,1,z,.12,.55,.8,"#484848");
+
+ // Legs
+
+ for(let dx of [-.35,.35]) {
+  cylinder(parent,x+dx,.32,z,.045,.65,"#494949");
+ }
+}
+
+// ==========================================
+// 10. LAB EQUIPMENT
+// ==========================================
+
+function laboratoryBench(parent,x,z) {
+
+ box(parent,x,1,z,3,.18,1.3,"#647b83");
+
+ for(let dx of [-1.3,1.3]) {
+  for(let dz of [-.45,.45]) {
+   cylinder(parent,x+dx,.5,z+dz,.055,1,"#555d60");
+  }
+ }
+}
+
+function microscope(parent,x,z) {
+
+ // Base
+
+ box(parent,x,.15,z,.8,.15,.6,"#343a40");
+
+ // Stand
+
+ box(parent,x,.85,z,.13,1.3,.15,"#59646a");
+
+ // Angled arm
+
+ box(parent,x+.15,1.4,z,.18,.9,.18,"#333a40")
+  .setAttribute("rotation","0 0 -25");
+
+ // Eyepiece
+
+ cylinder(parent,x+.4,1.85,z,.14,.55,"#252a2e","0 0 65");
+
+ // Stage
+
+ box(parent,x,1,z,.7,.1,.65,"#adb7bb");
+
+ // Objective
+
+ cylinder(parent,x,1.3,z,.09,.3,"#252525");
+}
+
+function testTubes(parent,x,z) {
+
+ for(let i=0;i<4;i++) {
+
+  cylinder(parent,x+i*.25,1.3,z,.07,.65,
+   ["#64b6cf","#65a46e","#d7b35a","#bc7180"][i]);
+
+  sphere(parent,x+i*.25,.98,z,.07,"#d7dce0");
+ }
+}
+
+function labCabinet(parent,x,z) {
+
+ box(parent,x,1.8,z,2,3.6,.8,"#77868a");
+
+ for(let y of [.8,1.7,2.6]) {
+
+  box(parent,x,y,z+.43,1.8,.07,.06,"#d2d7d8");
+ }
+}
+
+// ==========================================
+// 11. ADD CLASSROOM FURNITURE
+// ==========================================
+
+function academicInterior(room) {
+
+ whiteboard(room);
+
+ teacherDesk(room,0,-5);
+
+ // Student desk rows
+
+ for(let row=0;row<3;row++) {
+
+  for(let col=0;col<3;col++) {
+
+   let x=-6+col*6;
+   let z=-1+row*3;
+
+   studentDesk(room,x,z);
+   studentChair(room,x,z+1.25);
+  }
+
+ }
+
+ // Wall clock
+
+ cylinder(room,8,5,-5,.65,.12,"#f4f4f4","90 0 0");
+
+ label(room,"10:10",8,5,-4.88,1.5,"#252525");
+
+ // Projector
+
+ box(room,0,6,0,.8,.25,.7,"#343434");
+
+ // Teacher's notice board
+
+ box(room,-8,3,0,.1,2.2,3,"#34724b");
+ // Academic Block Students
+addPerson(room,-8,5.5,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,8,5.5,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,0,5.8,"#477a56","#263746","#e0ad85","#29211d");
+}
+
+// ==========================================
+// 12. COMPUTER SCIENCE LAB
+// ==========================================
+
+function cseInterior(room) {
+
+ // Workstations
+
+ for(let row=0;row<3;row++) {
+
+  for(let col=0;col<3;col++) {
+
+   const x=-6+col*6;
+   const z=-2+row*3;
+
+   laboratoryBench(room,x,z);
+
+   monitor(room,x,z-.3);
+   keyboard(room,x,z+.65);
+   cpu(room,x-1.1,z);
+
+   officeChair(room,x,z+1.4);
+  }
+ }
+
+ // Network rack
+
+ box(room,8,2.5,-3,1.4,5,1,"#263541");
+
+ for(let y=1;y<4.5;y+=.8) {
+
+  box(room,8,y,-2.45,1.1,.5,.08,"#151b22");
+
+  for(let i=0;i<3;i++) {
+   sphere(room,7.65+i*.3,y,-2.37,.045,"#50c6a0");
+  }
+ }
+
+ // Lab board
+
+ box(room,0,4,-7.7,7,1.7,.12,"#263a4b");
+
+ label(room,"COMPUTER SCIENCE LAB",0,4,-7.58,6);
+ // CSE Lab Students
+addPerson(room,-8,5.5,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,8,5.5,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,-8,1,"#477a56","#263746","#e0ad85","#29211d");
+}
+
+// ==========================================
+// 13. LIBRARY INTERIOR
+// ==========================================
+
+function libraryInterior(room) {
+
+ // Bookshelf rows
+
+ for(let x of [-7,-3,3,7]) {
+  bookshelf(room,x,-4);
+ }
+
+ // Reading tables
+
+ for(let x of [-5,0,5]) {
+
+  box(room,x,1.05,2,3,.15,1.5,"#a57b4c");
+
+  studentChair(room,x-1,3);
+  studentChair(room,x+1,3);
+  studentChair(room,x-1,1);
+  studentChair(room,x+1,1);
+ }
+
+ // Reception desk
+
+ box(room,0,1,-6,6,1.8,1,"#805638");
+
+ monitor(room,0,-5.8);
+
+ label(room,"LIBRARIAN COUNTER",0,2.1,-5.4,5);
+
+ // Book return trolley
+
+ box(room,8,.8,4,1.2,1.5,1,"#76502f");
+
+ for(let x of [7.6,8.4]) {
+  cylinder(room,x,.15,4.5,.18,.12,"#333333","90 0 0");
+ }
+ // Library Students and Librarian
+addPerson(room,-8,5.7,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,8,5.7,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,0,6.2,"#477a56","#263746","#e0ad85","#29211d");
+}
+
+// ==========================================
+// 14. AUDITORIUM INTERIOR
+// ==========================================
+
+function auditoriumInterior(room) {
+
+ // Stage platform
+
+ box(room,0,.55,-5,17,1.1,4,"#65432f");
+
+ // Stage top
+
+ box(room,0,1.15,-5,17,.15,4,"#9c704b");
+
+ // Podium
+
+ box(room,0,2.1,-5.5,1.2,1.8,.8,"#76502e");
+
+ // Microphone
+
+ cylinder(room,.2,3,-5.5,.035,.8,"#222222","0 0 -20");
+
+ // Projection screen
+
+ box(room,0,4.3,-7.65,10,4,.12,"#e8e8e5");
+
+ box(room,0,4.3,-7.53,9.5,3.5,.03,"#34495c");
+
+ label(room,"REVA UNIVERSITY",0,4.6,-7.45,6);
+
+ // Curtains
+
+ box(room,-7,4,-7.5,2,5,.15,"#7d252e");
+ box(room,7,4,-7.5,2,5,.15,"#7d252e");
+
+ // Audience seating rows
+
+ for(let row=0;row<4;row++) {
+
+  for(let col=0;col<6;col++) {
+
+   auditoriumSeat(room,-7.5+col*3,1+row*1.6);
+  }
+ }
+
+ // Speakers
+
+ box(room,-8,4,-6.8,1,2,.7,"#222222");
+ box(room,8,4,-6.8,1,2,.7,"#222222");
+ // Auditorium Visitors
+addPerson(room,-9,3,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,9,3,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,-9,6,"#477a56","#263746","#e0ad85","#29211d");
+addPerson(room,9,6,"#6c568c","#263746","#d8a078","#29211d");
+}
+
+// ==========================================
+// 15. ADMINISTRATION INTERIOR
+// ==========================================
+
+function adminInterior(room) {
+
+ // Reception counter
+
+ box(room,0,1.3,-5,8,2.2,1.5,"#815638");
+
+ box(room,0,2.45,-5,8,.15,1.6,"#b38b5b");
+
+ // Computers
+
+ monitor(room,-2,-5);
+ monitor(room,2,-5);
+
+ label(room,"ADMINISTRATION RECEPTION",0,3,-4,7);
+
+ // Office tables
+
+ officeTable(room,-6,0);
+ officeTable(room,6,0);
+
+ officeChair(room,-6,1.5);
+ officeChair(room,6,1.5);
+
+ // Visitor sofas
+
+ box(room,-5,.65,5,3,.6,1,"#405d70");
+ box(room,-5,1.25,4.5,3,1,.25,"#405d70");
+
+ box(room,0,.65,5,3,.6,1,"#405d70");
+ box(room,0,1.25,4.5,3,1,.25,"#405d70");
+
+ // Filing cabinets
+
+ for(let x of [-8,8]) {
+
+  box(room,x,1.7,-2,1.3,3.4,1,"#9ca4a8");
+
+  for(let y of [.8,1.6,2.4]) {
+   box(room,x,y,-1.45,1.1,.07,.08,"#626d72");
+  }
+ }
+
+ // Meeting table
+
+ officeTable(room,0,2);
+ officeChair(room,0,3.5);
+ // Administration Staff and Visitors
+addPerson(room,-8,4,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,8,4,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,0,6.5,"#477a56","#263746","#e0ad85","#29211d");
+}
+
+// ==========================================
+// 16. CAFETERIA INTERIOR
+// ==========================================
+
+function cafeteriaInterior(room) {
+
+ // Food serving area
+
+ servingCounter(room,0,-5);
+
+ // Dining tables
+
+ for(let x of [-6,0,6]) {
+
+  for(let z of [-1,3]) {
+   diningTable(room,x,z);
+  }
+ }
+
+ // Refrigerator and kitchen equipment
+
+ refrigerator(room,-8,-5);
+
+ // Cooking equipment
+
+ box(room,8,1.2,-5,2,2.4,1.5,"#717d83");
+
+ // Cooking surface
+
+ box(room,8,2.5,-5,2.1,.15,1.6,"#383d40");
+
+ // Wall menu
+
+ box(room,0,5,-7.65,7,1.5,.12,"#263b4c");
+
+ label(room,"CAFETERIA MENU",0,5,-7.53,5);
+
+ // Waste bins
+
+ cylinder(room,-8,.6,4,.35,1.2,"#397a54");
+ cylinder(room,8,.6,4,.35,1.2,"#47758e");
+ // Cafeteria Students
+addPerson(room,-8,5.5,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,8,5.5,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,0,6.5,"#477a56","#263746","#e0ad85","#29211d");
+}
+
+// ==========================================
+// 17. RESEARCH LAB INTERIOR
+// ==========================================
+
+function researchInterior(room) {
+
+ // Laboratory benches
+
+ for(let x of [-6,0,6]) {
+
+  laboratoryBench(room,x,-3);
+
+  microscope(room,x-1,-3);
+  testTubes(room,x+1,-3);
+
+  officeChair(room,x, -1.5);
+ }
+
+ // Additional project workstation
+
+ laboratoryBench(room,0,2);
+
+ monitor(room,0,1.5);
+ keyboard(room,0,2.2);
+
+ // Equipment cabinets
+
+ labCabinet(room,-8,3);
+ labCabinet(room,8,3);
+
+ // Research equipment
+
+ microscope(room,-6,4);
+ microscope(room,6,4);
+
+ // Storage containers
+
+ for(let i=0;i<4;i++) {
+
+  cylinder(room,-7+i*.5,3,5,.15,.8,
+   ["#5a91ae","#d6b75b","#75a978","#a56c80"][i]);
+ }
+
+ // Research display
+
+ box(room,0,4,-7.7,8,1.7,.12,"#263f52");
+
+ label(room,"INNOVATION & RESEARCH LAB",0,4,-7.58,7);
+ // Research Students and Scientists
+addPerson(room,-8,-5,"#315c7c","#263746","#d8a078","#29211d");
+addPerson(room,8,-5,"#8d4d39","#263746","#c58b63","#29211d");
+addPerson(room,0,5.5,"#477a56","#263746","#e0ad85","#29211d");
+}
+
+// ==========================================
+// 18. BUILD ALL INTERIORS
+// ==========================================
+
+function createInterior(id,name,x,z,creator) {
+
+ const room=createRoom(name,x,z);
+
+ creator(room);
+
+ interiors.appendChild(room);
+
+ buildings[id].interior=room;
+}
+
+// ==========================================
+// 19. CAMPUS EXTERIOR BUILDINGS
+// ==========================================
+
+function createExterior(id,name,x,z,color,w,h,d) {
+
+ const root=document.createElement("a-entity");
+
+ root.setAttribute("position",`${x} 0 ${z}`);
+
+ // Main structure
+
+ box(root,0,h/2,0,w,h,d,color);
+
+ // Roof
+
+ box(root,0,h+.25,0,w+.5,.5,d+.5,"#46505a");
+
+ // Front windows
+
+ for(let row=0;row<Math.floor(h/3);row++) {
+
+  for(let col=0;col<Math.floor(w/2.5);col++) {
+
+   box(root,
+    -w/2+1.3+col*2.5,
+    2+row*3,
+    d/2+.08,
+    1.3,1.6,.1,
+    "#76b9d5",
+    "metalness:.4; roughness:.2");
+  }
+ }
+
+ // Entrance
+
+ box(root,0,1.4,d/2+.15,2.2,2.8,.18,"#263e4e");
+
+ // Nameboard
+
+ box(root,0,h-1,d/2+.18,w*.85,1.2,.18,"#173e61");
+
+ label(root,name.toUpperCase(),
+  0,h-1,d/2+.3,w*.9);
+
+ // Entrance pillars
+
+ for(let xPos of [-1.5,1.5]) {
+  box(root,xPos,1.6,d/2+.45,.35,3.2,.45,"#ddd8cd");
+ }
+
+ campus.appendChild(root);
+
+ buildings[id]={
+  exterior:root,
+  x:x,
+  z:z,
+  width:w,
+  depth:d
+ };
+
+ createInterior(id,name,x,z,buildingCreators[id]);
+}
+
+// ==========================================
+// 20. BUILDING CREATOR REGISTRY
+// ==========================================
+
+const buildingCreators={
+
+ academic:academicInterior,
+ cse:cseInterior,
+ library:libraryInterior,
+ auditorium:auditoriumInterior,
+ admin:adminInterior,
+ cafeteria:cafeteriaInterior,
+ research:researchInterior
+
+};
+
+// ==========================================
+// 21. CREATE SEVEN BUILDINGS
+// ==========================================
+
+createExterior("academic",
+ "Main Academic Block",0,-15,
+ "#c6b69e",22,12,12);
+
+createExterior("cse",
+ "Computer Science & Engineering",23,-15,
+ "#c8cbc9",20,12,12);
+
+createExterior("library",
+ "Central Library",-23,-15,
+ "#b7c9d3",18,10,12);
+
+createExterior("auditorium",
+ "University Auditorium",0,-43,
+ "#cbb89f",25,10,14);
+
+createExterior("admin",
+ "Administration Block",-25,-43,
+ "#c6c0b6",19,10,12);
+
+createExterior("cafeteria",
+ "Cafeteria",25,-43,
+ "#c2d0b4",17,8,12);
+
+createExterior("research",
+ "Innovation & Research Centre",44,-15,
+ "#b7c8d0",17,10,12);
+
+// ==========================================
+// 22. CAMPUS LANDSCAPING
+// ==========================================
+
+function tree(x,z) {
+
+ cylinder(campus,x,1,z,.25,2,"#70452b");
+
+ const leaves=sphere(campus,x,2.8,z,1.3,"#347c40");
+
+ leaves.setAttribute("scale","1 1.2 1");
+}
+
+[
+ [-12,-5],[-12,-22],[-12,-35],
+ [12,-5],[12,-25],[12,-35],
+ [-36,-15],[-36,-30],
+ [36,-15],[36,-30],
+ [-10,-55],[10,-55],
+ [-40,-43],[42,-43]
+].forEach(p=>tree(p[0],p[1]));
+
+// Streetlights
+
+function streetlight(x,z) {
+
+ cylinder(campus,x,2.5,z,.1,5,"#454545");
+
+ box(campus,x,5,z,.9,.15,.4,"#353535");
+
+ sphere(campus,x,5,z,.25,"#fff1b0")
+  .setAttribute("material",
+   "emissive:#fff1b0; emissiveIntensity:.7");
+}
+
+for(let z=8;z>=-50;z-=12) {
+ streetlight(-9,z);
+ streetlight(9,z);
+}
+
+// ==========================================
+// ADDITIONAL CAMPUS STUDENTS
+// ==========================================
+
+const extraCampusStudents = [
+    [-4, 8], [4, 8],
+    [-9, -5], [9, -5],
+    [-9, -27], [9, -27],
+    [-9, -33], [9, -33],
+    [-9, -54], [9, -54],
+    [-15, -30], [15, -30],
+    [-15, -55], [15, -55],
+    [-5, -60], [5, -60],
+    [-4, 17], [4, 17],
+    [-16, 5], [16, 5],
+    [-18, -30], [18, -30],
+    [-40, -25], [40, -25]
+];
+
+const extraStudentShirts = [
+    "#315c7c", "#8d4d39", "#477a56",
+    "#6c568c", "#d49b32", "#387c83",
+    "#a64036"
+];
+
+if (typeof addPerson === "function") {
+
+    extraCampusStudents.forEach((position, i) => {
+
+        addPerson(
+            campus,
+            position[0],
+            position[1],
+            extraStudentShirts[i % extraStudentShirts.length],
+            "#263746",
+            "#d8a078",
+            "#29211d",
+            i % 2 === 0 ? 15 : -15
+        );
+
+    });
+
+} else {
+    console.error("addPerson function is missing!");
+}
+
+
+// ==========================================
+// STUDENTS AND VISITORS AROUND CAMPUS
+// ==========================================
+
+const campusPeople = [
+    [-4, 8],
+    [4, 8],
+    [-9, -5],
+    [9, -5],
+    [-9, -27],
+    [9, -27],
+    [-9, -33],
+    [9, -33],
+    [-9, -54],
+    [9, -54],
+    [-15, -30],
+    [15, -30]
+];
+
+const shirtColors = [
+    "#315c7c",
+    "#8d4d39",
+    "#477a56",
+    "#6c568c",
+    "#d49b32",
+    "#387c83"
+];
+
+campusPeople.forEach((position, i) => {
+
+    addPerson(
+        campus,
+        position[0],
+        position[1],
+        shirtColors[i % shirtColors.length],
+        "#263746",
+        "#d8a078",
+        "#29211d",
+        i % 2 === 0 ? 15 : -15
+    );
+
+});
+
+
+// ==========================================
+// 23. ENTER BUILDING
+// ==========================================
+
+window.enterBuilding=function(id) {
+
+ if(!buildings[id]) return;
+
+ if(currentBuilding) exitBuilding();
+
+ currentBuilding=id;
+
+ buildings[id].exterior.setAttribute("visible","false");
+ buildings[id].interior.setAttribute("visible","true");
+
+ // Start just inside the entrance
+
+ player.setAttribute(
+  "position",
+  `${buildings[id].x} 1.6 ${buildings[id].z+5.3}`
+ );
+
+ player.setAttribute("rotation","0 0 0");
+
+ document.querySelector("#menu").style.display="none";
+ document.querySelector("#exit").style.display="block";
+
+ document.querySelector("#location").innerText=
+  "Inside: "+id.toUpperCase();
+
+};
+
+// ==========================================
+// 24. EXIT BUILDING
+// ==========================================
+
+window.exitBuilding=function() {
+
+ if(!currentBuilding) return;
+
+ const b=buildings[currentBuilding];
+
+ b.interior.setAttribute("visible","false");
+ b.exterior.setAttribute("visible","true");
+
+ player.setAttribute(
+  "position",
+  `${b.x} 1.6 ${b.z+b.depth/2+5}`
+ );
+
+ player.setAttribute("rotation","0 0 0");
+
+ currentBuilding=null;
+
+ document.querySelector("#menu").style.display="block";
+ document.querySelector("#exit").style.display="none";
+
+ document.querySelector("#location").innerText=
+  "Location: University Campus";
+
+};
+
+</script>
+
+</body>
+</html>
